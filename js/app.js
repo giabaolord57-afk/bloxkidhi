@@ -94,8 +94,8 @@
       <div class="hero-floor" aria-hidden="true"></div>
       <div class="hero-in">
         <div class="hero-txt">
-          <span class="tag g">BLOX FRUITS • NẠP TỰ ĐỘNG</span>
-          <h1>Mọi thứ cho <span class="shine">Blox Fruits</span><br>trong một cửa hàng</h1>
+          <span class="tag g">ROBLOX • NẠP TỰ ĐỘNG</span>
+          <h1>Mọi thứ cho <span class="shine">Roblox</span><br>trong một cửa hàng</h1>
           <p>${esc(S.tagline)}. Mua vật phẩm và thuê cày nhanh chóng, an toàn.</p>
           <div class="row"><a class="btn btn-p" href="#/cay-thue">⚔️ Cày thuê ngay</a><a class="btn btn-g" href="#/vat-pham">Xem vật phẩm</a></div>
           <div class="hero-stats">
@@ -813,7 +813,7 @@ views["gio-hang"].after = () => {
   window.addEventListener("hashchange", route);
 
   /* init */
-  document.title = S.name + " - Shop Blox Fruits uy tín";
+  document.title = S.name + " - Shop Roblox uy tín";
   $("#footTag").textContent = S.tagline;
   $("#fZalo").href = S.contact.zalo; $("#fFb").href = S.contact.facebook; $("#yr").textContent = new Date().getFullYear();
   updateBadge(); refreshAccData().finally(route); showWelcomeNotice();
