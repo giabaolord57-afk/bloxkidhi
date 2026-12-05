@@ -9,7 +9,7 @@
 
 window.SHOP = {
   name: "BDShopVN",
-  tagline: "Shop Blox Fruits uy tín • Giao nhanh • Bảo hành",
+  tagline: "Shop Roblox uy tín • Giao nhanh • Bảo hành",
   // Khoá công khai VAPID cho thông báo đẩy (xem HUONG-DAN-THONG-BAO-PUSH.txt). Để trống = tắt tính năng.
   vapidPublicKey: "",
   // Bật AI Gemini cho chatbot (cần deploy Edge Function ai-chat, xem HUONG-DAN-AI-GEMINI.txt). false = chỉ dùng bot từ khóa.
