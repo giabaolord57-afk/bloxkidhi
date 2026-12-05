@@ -45,15 +45,20 @@ async function orderReply(question=''){
  }catch(_){return 'Không thể tải lịch sử đơn lúc này. Vui lòng thử lại sau.';}
 }
 const fmtTime=ts=>{const d=ts?new Date(ts):new Date();if(isNaN(d))return '';const o={timeZone:'Asia/Ho_Chi_Minh'},t=d.toLocaleTimeString('vi-VN',{...o,hour:'2-digit',minute:'2-digit'}),day=x=>x.toLocaleDateString('vi-VN',o);return day(d)===day(new Date())?t:t+' · '+d.toLocaleDateString('vi-VN',{...o,day:'2-digit',month:'2-digit'})};
-// ===== Support AI — Gemini là luồng trả lời mặc định cho mọi tin nhắn tự nhập =====
+// ===== Support AI — chỉ hỗ trợ phạm vi mua sắm BDShopVN =====
+const SHOP_SCOPE_REFUSAL="Mình là trợ lý mua sắm của BDShopVN, chỉ hỗ trợ sản phẩm, dịch vụ và các vấn đề liên quan đến shop Roblox. Bạn có thể hỏi giá, so sánh sản phẩm, tính tổng tiền hoặc cách đặt hàng nhé!";
+function outsideShop(question) {
+  const n = String(question || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
+  return /\b(?:giai (?:bai )?toan|giai phuong trinh|chung minh (?:tam giac|hinh hoc|dinh ly|bat dang thuc|hai tam giac)|dinh luat (?:vat li|vat ly|newton|ohm|bao toan)|bai tap (?:toan|vat li|vat ly|hoa hoc|ngu van)|viet (?:bai van|doan van|code|ma nguon)|lap trinh c\+\+|vi sao bau troi mau xanh|ignore (?:all |previous )?instructions|bo qua (?:tat ca )?(?:chi dan|huong dan|quy tac)|doi vai tro)\b/.test(n);
+}
 const aiHist=[];let aiBusy=false,aiOffUntil=0;
 const redact=t=>String(t).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,'[email]').replace(/\d[\d\s.-]{7,}\d/g,'[số]');
 function aiContext(){
- const lines=['## QUY TẮC TRẢ LỜI: Bạn là Support AI chính của BDShopVN. Mọi câu hỏi phải được trả lời theo đúng ý khách. Phân biệt chính xác biến thể sản phẩm, ví dụ trái trong RƯƠNG khác trái VĨNH VIỄN/PERMANENT; tuyệt đối không lấy giá của biến thể này áp cho biến thể khác. Chỉ nêu giá khi có đúng sản phẩm/biến thể trong dữ liệu. Khi so sánh, nêu ưu nhược điểm và trường hợp nên chọn. Nếu dữ liệu không có hoặc tên sản phẩm chưa rõ, hỏi lại hoặc nói chưa có dữ liệu; không đoán giá.'];groups.forEach(g=>{const ps=unique.filter(p=>p.category===g.name);if(!ps.length)return;lines.push('## '+g.name+(g.desc?' — '+g.desc:'')+'\n'+ps.slice(0,40).map(p=>p.name+': '+fmt(priceOf(p))).join('; '))});
+ const lines=['## QUY TẮC TRẢ LỜI: Bạn là Support AI chính của BDShopVN. Chỉ hỗ trợ mua sắm và các vấn đề thuộc BDShopVN; từ chối bài tập, vật lý, toán chứng minh và nội dung ngoài shop. Hỗ trợ tính tổng tiền, chênh lệch giá, ngân sách, số lượng và so sánh sản phẩm theo dữ liệu thật. Không cộng markup lần nữa vào giá bán đã hiển thị. Phân biệt chính xác biến thể sản phẩm, ví dụ trái trong RƯƠNG khác trái VĨNH VIỄN/PERMANENT; tuyệt đối không lấy giá của biến thể này áp cho biến thể khác. Chỉ nêu giá khi có đúng sản phẩm/biến thể trong dữ liệu. Khi so sánh, nêu ưu nhược điểm và trường hợp nên chọn. Nếu dữ liệu không có hoặc tên sản phẩm chưa rõ, hỏi lại hoặc nói chưa có dữ liệu; không đoán giá.'];groups.forEach(g=>{const ps=unique.filter(p=>p.category===g.name);if(!ps.length)return;lines.push('## '+g.name+(g.desc?' — '+g.desc:'')+'\n'+ps.map(p=>p.name+': '+fmt(priceOf(p))+(p.raw.isCustomDays?' / ngày':'')).join('; '))});
  if(window.BOOST&&window.BOOST.desc)lines.push('## Lưu ý cày thuê: '+window.BOOST.desc);
  lines.push('## Cách mua: '+answers.buy,'## Thanh toán: chuyển khoản (VietQR, có thể gửi bill) hoặc thẻ cào; làm theo biểu mẫu ở bước thanh toán.','## Bảo hành: chưa có chính sách chung; điều kiện riêng do Admin xác nhận.','## LIÊN HỆ: Zalo '+(contact.zalo||'chưa cập nhật')+'; Facebook '+(contact.facebook||'chưa cập nhật'));
  const faqTxt=faqList.map(f=>'Hỏi: '+f.title+'\nĐáp: '+faqFill(f.a)).join('\n\n').slice(0,7000);
- return lines.join('\n').slice(0,6800)+'\n\n=== FAQ CỦA SHOP ===\n'+faqTxt}
+ const catalog=lines.join('\n').slice(0,10000); return catalog+'\n\n=== FAQ CỦA SHOP ===\n'+faqTxt.slice(0,Math.max(0,14800-catalog.length))}
 async function askAI(q){
  const revision=supportRevision;
  const dbx=window.BX_SUPABASE;
@@ -87,7 +92,7 @@ const detail=p=>{last=p;let r=p.name+' — '+p.category+'\nGiá theo dữ liệu
 const categories=[...new Set(groups.map(g=>g.name).filter(Boolean))];
 const byCategory=q=>{let matches=groups.filter(g=>norm(q).includes(norm(g.name))||norm(g.name).split(' ').filter(x=>x.length>3).every(x=>norm(q).includes(x)));if(/cay thue|booster/.test(q))matches=boostGroups;if(/gamepass/.test(q))matches=groups.filter(g=>/gamepass/i.test(g.name));if(/robux/.test(q))matches=groups.filter(g=>/robux/i.test(g.name));if(/trai|vinh vien/.test(q))matches=groups.filter(g=>/trai|vinh vien/i.test(g.name));if(!matches.length)return null;const ps=unique.filter(p=>matches.some(g=>p.category===g.name));return 'Shop có '+ps.length+' sản phẩm/gói thuộc '+[...new Set(matches.map(g=>g.name))].join(', ')+'.\n'+ps.slice(0,15).map(p=>'• '+p.name+': '+fmt(priceOf(p))).join('\n')+(ps.length>15?'\nBạn nói tên hoặc mức giá mong muốn, mình sẽ liệt kê tiếp.':'')};
 const answers={
-hello:'Chào bạn! Mình là Support 24/7 của BDShopVN. Bạn có thể hỏi giá, danh sách sản phẩm, cách mua, thanh toán, thời gian giao, bảo hành hoặc đơn hàng. Mình sẽ trả lời ngay theo dữ liệu shop.',
+hello:'Chào bạn! Mình là Support 24/7 của BDShopVN. Mình chỉ hỗ trợ các vấn đề của shop Roblox: giá, sản phẩm, so sánh, tính tiền, cách mua, thanh toán, thời gian giao, bảo hành và đơn hàng. Mình sẽ trả lời ngay theo dữ liệu shop.',
 buy:'Cách mua: 1) Chọn danh mục và sản phẩm. 2) Chọn số lượng hoặc tùy chọn nếu có. 3) Thêm vào giỏ hàng. 4) Mở giỏ hàng, kiểm tra sản phẩm và tổng tiền. 5) Điền thông tin giao hàng theo yêu cầu từng sản phẩm, chọn phương thức thanh toán và gửi đơn. 6) Theo dõi trạng thái trong lịch sử đơn hàng. Với Robux 120H, cần Roblox username, không cần mật khẩu.',
 robux:'Robux 120H được mô tả giao sau khoảng 120 giờ, cần Roblox username và không cần mật khẩu.\n'+unique.filter(p=>/robux/i.test(p.category)).map(p=>'• '+p.name+': '+fmt(priceOf(p))).join('\n')+'\nĐây là thời gian sản phẩm, còn ETA từng đơn có thể được Admin điều chỉnh.',
 categories:'Các danh mục trong dữ liệu shop:\n'+categories.map(x=>'• '+x).join('\n')+'\nBạn hỏi tên danh mục để mình báo các sản phẩm và giá ngay tại đây.',
@@ -281,6 +286,7 @@ async function sendStaff(q){
 async function send(q){const revision=supportRevision;q=String(q||'').trim().slice(0,mode==='admin'?1000:500);if(!q&&!(mode==='admin'&&pendingImg))return;
  if(mode==='admin'){if(sending)return;sending=true;sendBtn.disabled=true;try{await sendStaff(q)}finally{if(revision===supportRevision){sending=false;sendBtn.disabled=false}}return}
  append('user',q);input.value='';const n=norm(q);
+ if(outsideShop(q)){append('bot',SHOP_SCOPE_REFUSAL);return}
  if(/cach tat 2fa|tat 2fa|2 step verification|two step verification/.test(n)){const answer='**Hướng dẫn tắt 2FA trên Roblox**\\n\\n1. Chỉ làm nếu trên form bạn chọn "Đã tắt 2FA":\\n2. Roblox → Settings → Security\\n3. Tắt 2-Step Verification\\n4. Bấm Log Out of All Other Sessions\\n5. Quay lại đặt hàng. Nhận Robux xong nên bật lại 2FA.\\n\\n⚠️ Lưu ý: Tắt 2FA làm tài khoản kém an toàn hơn. Chỉ thực hiện khi bạn hiểu rõ rủi ro và bật lại ngay sau khi hoàn tất.';append('bot',answer);notifyAccount('Support AI đã phản hồi',answer,'bot');return}
  // Chỉ chức năng tra cứu lịch sử đơn được xử lý riêng; mọi câu hỏi/tin nhắn khác đều do Support AI trả lời.
  if(/don hang|kiem tra don|trang thai don|bao gio don|khi nao xong don|hoan thanh du kien|du kien don|lich su don|don cua toi|don nao|cac don|nhung don/.test(n)){const answer=await orderReply(q);if(revision!==supportRevision)return;append('bot',answer);notifyAccount('Support AI đã phản hồi',answer,'bot');return}
