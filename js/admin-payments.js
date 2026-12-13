@@ -76,7 +76,7 @@ $('paymentSubmissions')?.addEventListener('click',async e=>{
     const row=await db.from('payment_submissions').select('order_code').eq('id',id).maybeSingle();if(row.error)throw row.error;if(!row.data?.order_code)throw new Error('Không tìm thấy mã đơn.');
     const {error}=await db.from('payment_submissions').update({status,admin_note,reviewed_at:new Date().toISOString()}).eq('order_code',row.data.order_code);if(error)throw error;
     const map={'Đã xác nhận':'Đã duyệt','Từ chối':'Từ chối'};
-    if(map[status]){const upd=await db.from('orders').update({status:map[status]}).eq('order_code',row.data.order_code);if(upd.error)console.warn('Đã lưu thanh toán nhưng chưa cập nhật trạng thái đơn:',upd.error.message);}
+    if(map[status]){const upd=await db.from('orders').update({status:map[status]}).eq('order_code',row.data.order_code).is('inventory_account_id',null);if(upd.error)console.warn('Đã lưu thanh toán nhưng chưa cập nhật trạng thái đơn:',upd.error.message);}
     $('paymentMessage').textContent='Đã lưu trạng thái cho toàn bộ thẻ/bill của đơn.';await loadPayments();
   }catch(err){$('paymentMessage').textContent='Không lưu được: '+(err.message||err);}finally{b.disabled=false;}
 });
