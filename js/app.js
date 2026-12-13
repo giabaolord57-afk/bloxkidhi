@@ -529,7 +529,7 @@ views["gio-hang"].after = () => {
     async function refreshAccOrder(){const ok=await syncOrderStatus(o);if(ok&&location.hash==="#/thanh-toan/"+o.code)refreshDetailStatus(o);await refreshDelivery();}
     refreshAccOrder();
     if(o.lines?.some(l=>String(l.key||"").startsWith("acc|"))){
-      const timer=setInterval(()=>{if(location.hash!=="#/thanh-toan/"+o.code){clearInterval(timer);return;}refreshAccOrder();},15000);
+      const detailNode=$("#accDeliveryBox");const timer=setInterval(()=>{if(location.hash!=="#/thanh-toan/"+o.code||!detailNode?.isConnected){clearInterval(timer);return;}if(detailNode.querySelector("details")){clearInterval(timer);return;}refreshAccOrder();},15000);
     }
     btn.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(orderText(o)); toast("Đã sao chép đơn — dán vào Zalo"); } catch (e) { toast("Hãy tự sao chép nội dung đơn"); }
@@ -649,12 +649,25 @@ views["gio-hang"].after = () => {
     if (!f) return `<div class="empty"><div class="big">🤔</div><h2>Không tìm thấy acc</h2><p><a href="#/acc">Xem acc Roblox tự chọn</a> · <a href="#/tui-mu">Xem acc túi mù</a></p></div>`;
     const { x, bag } = f, price = accPrice(x), category=AS.categories.find(c=>c.id===x.category_id), kind = category?.name || (bag ? "acc túi mù" : "acc");
     if (x.sold) return `<div class="empty"><div class="big">😢</div><h2>Acc này đã bán</h2><p><a href="${bag ? "#/tui-mu" : "#/acc"}">Chọn acc khác</a></p></div>`;
-    return `<div class="ph"><h1>Mua ${esc(kind)}</h1></div>
-      <div class="card"><h3>${esc(x.name)}</h3><p>Mã acc: <b>${esc(x.code)}</b></p><p class="price">${vnd(price)}</p>
-      <p>Đăng nhập để tạo đơn và nhận mã chuyển khoản riêng. Chỉ thanh toán sau khi tạo đơn thành công. Admin kiểm tra giao dịch rồi hệ thống tự giao đúng acc vào lịch sử đơn hàng.</p>
-      <button type="button" class="btn btn-p" id="createAccOrder">Tạo đơn mua acc</button>
-      <a class="btn btn-g" href="#/chi-tiet/${esc(x.code)}">Quay lại</a>
-      <a class="btn btn-g" href="tai-khoan.html">Lịch sử đơn hàng</a></div>`;
+    return `
+    <div class="ph"><div class="crumb"><a href="#/">Trang chủ</a> / <a href="${bag ? "#/tui-mu" : "#/acc"}">${esc(category?.name || (bag ? "Acc túi mù Blox" : "Acc Roblox tự chọn"))}</a> / ${esc(x.code)}</div><h1>Mua ${kind}</h1></div>
+    <div class="layout">
+      <div class="card">
+        ${x.cover_url?`<img src="${esc(x.cover_url)}" alt="${esc(x.name)}" style="width:100%;max-height:420px;object-fit:contain;border-radius:12px;margin-bottom:12px">`:''}${Array.isArray(x.gallery_urls)&&x.gallery_urls.length?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-bottom:14px">${x.gallery_urls.slice(0,30).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Ảnh phụ ${i+1}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"></a>`).join('')}</div>`:''}
+        <div class="buycode"><span class="muted small">MÃ ACC ĐANG CHỌN</span><b id="bcode">${esc(x.code)}</b>
+          <button class="btn btn-g btn-s" data-copy="${esc(x.code)}">Sao chép mã</button></div>
+        <dl class="kv" style="margin-top:14px"><dt>Tên acc</dt><dd>${esc(x.name)}</dd><dt>Game</dt><dd>${esc(x.game||"—")}</dd><dt>Loại</dt><dd>${esc(category?.name || (bag ? "Acc túi mù Blox" : "Acc Roblox tự chọn"))}</dd><dt>Giá</dt><dd><b class="price">${vnd(price)}</b></dd>${accDetails(x).map((d,i)=>`<dt>${i===0?'Thông tin':'Chi tiết '+(i+1)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>
+        <div class="buysteps">
+          <div><b>Tạo đơn</b>Đăng nhập và tạo đơn để nhận mã chuyển khoản riêng. Không chuyển tiền trước khi đơn được tạo.</div>
+          <div><b>Thanh toán</b>Admin sẽ kiểm tra giao dịch chuyển khoản.</div>
+          <div><b>Nhận acc</b>Thông tin đăng nhập sẽ xuất hiện trong chi tiết đơn và lịch sử tài khoản sau xác nhận.</div>
+        </div>
+      </div>
+      <div class="card"><h3>Đặt mua acc</h3><p style="margin:12px 0">Giá: <b class="price">${vnd(price)}</b></p>
+        <button type="button" class="btn btn-p" id="createAccOrder">Tạo đơn mua acc</button>
+        <p style="margin-top:12px"><a href="tai-khoan.html">Xem lịch sử đơn hàng</a></p>
+      </div>
+    </div>`;
   };
   views["mua-acc"].after = (p) => {
     const found=findAcc(p[0]),btn=$("#createAccOrder");
