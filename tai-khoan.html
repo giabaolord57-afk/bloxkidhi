@@ -51,7 +51,23 @@
     document.querySelectorAll('[data-profile-tab]').forEach(b=>b.addEventListener('click',()=>showProfileTab(b.dataset.profileTab)));
     $('#openSettings').addEventListener('click',()=>showProfileTab('settings'));$('#backToOrders').addEventListener('click',()=>showProfileTab('orders'));
 
-    async function loadOrders(){const box=$('#ordersBox');box.textContent='Đang tải đơn hàng…';const {data,error}=await sb.rpc('get_my_bloxshop_orders');if(error){box.textContent='Chưa thể tải lịch sử đơn hàng. Hãy chạy file MIGRATION-TAI-KHOAN-SUPABASE.sql trong Supabase SQL Editor rồi thử lại.';console.error(error);return;}if(!data||!data.length){box.innerHTML='<div class="empty">Bạn chưa có đơn hàng được liên kết với tài khoản này.</div>';return;}box.innerHTML='<table><thead><tr><th>Mã đơn</th><th>Sản phẩm</th><th>Tổng tiền</th><th>Trạng thái</th><th>Ngày tạo</th><th>Dự kiến hoàn thành</th></tr></thead><tbody>'+data.map(o=>{let lines=[];try{lines=typeof o.product==='string'?JSON.parse(o.product):o.product||[]}catch{}const products=Array.isArray(lines)?lines.map(l=>safe(l.name||l.key)+' ×'+safe(l.qty||1)).join('<br>'):'';return '<tr><td><b>'+safe(o.order_code)+'</b></td><td>'+products+'</td><td>'+money(o.price)+'</td><td>'+safe(o.status)+'</td><td>'+safe(o.created_at?new Date(o.created_at).toLocaleString('vi-VN'):'')+'</td><td>'+safe(o.status==='Hoàn thành'?'Đã hoàn thành':o.status==='Từ chối'?'Không áp dụng':o.estimated_completion_at?new Date(o.estimated_completion_at).toLocaleString('vi-VN'):'Chưa có dự kiến')+'</td></tr>';}).join('')+'</tbody></table>';}
+    async function loadOrdersBase(){const box=$('#ordersBox');box.textContent='Đang tải đơn hàng…';const {data,error}=await sb.rpc('get_my_bloxshop_orders');if(error){box.textContent='Chưa thể tải lịch sử đơn hàng. Hãy chạy file MIGRATION-TAI-KHOAN-SUPABASE.sql trong Supabase SQL Editor rồi thử lại.';console.error(error);return;}if(!data||!data.length){box.innerHTML='<div class="empty">Bạn chưa có đơn hàng được liên kết với tài khoản này.</div>';return;}box.innerHTML='<table><thead><tr><th>Mã đơn</th><th>Sản phẩm</th><th>Tổng tiền</th><th>Trạng thái</th><th>Ngày tạo</th><th>Dự kiến hoàn thành</th></tr></thead><tbody>'+data.map(o=>{let lines=[];try{lines=typeof o.product==='string'?JSON.parse(o.product):o.product||[]}catch{}const products=Array.isArray(lines)?lines.map(l=>safe(l.name||l.key)+' ×'+safe(l.qty||1)).join('<br>'):'';return '<tr><td><b>'+safe(o.order_code)+'</b></td><td>'+products+'</td><td>'+money(o.price)+'</td><td>'+safe(o.status)+'</td><td>'+safe(o.created_at?new Date(o.created_at).toLocaleString('vi-VN'):'')+'</td><td>'+safe(o.status==='Hoàn thành'?'Đã hoàn thành':o.status==='Từ chối'?'Không áp dụng':o.estimated_completion_at?new Date(o.estimated_completion_at).toLocaleString('vi-VN'):'Chưa có dự kiến')+'</td></tr>';}).join('')+'</tbody></table>';}
+    async function loadOrders(){
+      await loadOrdersBase();
+      const box=$('#ordersBox');
+      const {data,error}=await sb.from('acc_deliveries').select('order_code,login_info,delivered_at').order('delivered_at',{ascending:false});
+      if(error){const notice=document.createElement('p');notice.textContent='Chưa tải được thông tin acc đã giao.';box.append(notice);return;}
+      if(!data?.length)return;
+      const section=document.createElement('section'),heading=document.createElement('h3');heading.textContent='Acc đã nhận';section.append(heading);
+      for(const row of data){
+        const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre'),button=document.createElement('button');
+        summary.textContent='Đơn '+row.order_code+' — Hiện tài khoản và mật khẩu';
+        pre.textContent=row.login_info;pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';
+        button.type='button';button.textContent='Sao chép';button.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(row.login_info);button.textContent='Đã sao chép';}catch{button.textContent='Hãy sao chép thủ công';}});
+        details.append(summary,pre,button);section.append(details);
+      }
+      box.append(section);
+    }
     const usernameToEmail = username => `${username.toLowerCase()}@users.bdshopvn.invalid`;
     const normalizeUsername = username => username.trim().toLowerCase();
     async function renderAuth(){const {data:{user}}=await sb.auth.getUser();hide($('#authArea'),!user);hide($('#profileArea'),!!user);if(!user){showAuthTab('login');return;}showProfileTab('orders');$('#currentUsername').textContent=user.user_metadata?.username||String(user.email||'').split('@')[0];await loadOrders();}
