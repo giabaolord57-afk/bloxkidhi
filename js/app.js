@@ -479,7 +479,7 @@ views["gio-hang"].after = () => {
     <div class="ph"><div class="note ok" style="margin-bottom:16px">✅ Đã tạo đơn <b>${esc(o.code)}</b>. Phương thức đã chọn: <b>${o.paymentMethod==='card'?'Thẻ cào':'Chuyển khoản'}</b>. Admin sẽ kiểm tra thông tin thanh toán trước khi xử lý đơn.</div><h1>Thanh toán</h1></div>
     <div class="layout">
       <div class="card"><h3 style="margin-bottom:12px">Chi tiết đơn</h3><p style="margin-bottom:12px">Trạng thái: <strong class="status" data-detail-status>${esc(o.status || "Chờ duyệt")}</strong></p>
-        ${orderProgress(o.status)}<p style="margin:12px 0">🕒 Dự kiến hoàn thành: <strong data-detail-eta>${esc(etaLabel(o))}</strong></p>
+        <div id="accDeliveryBox" hidden></div>${orderProgress(o.status)}<p style="margin:12px 0">🕒 Dự kiến hoàn thành: <strong data-detail-eta>${esc(etaLabel(o))}</strong></p>
         ${o.lines.map((l) => `<div class="line"><div class="nm"><b>${esc(l.name)}</b><span>${esc(l.cat)} × ${l.qty}</span></div><b>${vnd(l.unit * l.qty)}</b></div>`).join("")}
         <div class="sum t"><span>Tổng cần thanh toán</span><span class="price">${vnd(o.total)}</span></div>
         <div class="row" style="margin-top:14px"><button class="btn btn-p" id="sendZalo">💬 Sao chép đơn & mở Zalo</button><a class="btn btn-g" href="${esc(S.contact.facebook)}" target="_blank" rel="noopener">Facebook admin</a></div>
@@ -510,7 +510,27 @@ views["gio-hang"].after = () => {
   }
   views["thanh-toan"].after = (p) => {
     const o = getOrders().find((x) => x.code === p[0]); const btn = $("#sendZalo"); if (!o || !btn) return;
-    syncOrderStatus(o).then(ok=>{if(ok && location.hash==='#/thanh-toan/'+o.code) refreshDetailStatus(o);});
+    async function refreshDelivery(){
+      const box=$("#accDeliveryBox");
+      if(!box||!o.lines?.some(l=>String(l.key||"").startsWith("acc|")))return;
+      const {data,error}=await db.from("acc_deliveries").select("login_info").eq("order_code",o.code).maybeSingle();
+      if(location.hash!=="#/thanh-toan/"+o.code||!box.isConnected)return;
+      box.hidden=false;
+      box.textContent="";
+      if(error){box.textContent="Chưa tải được thông tin nhận acc. Hãy kiểm tra lịch sử đơn hàng.";return;}
+      if(!data){box.textContent="Thông tin đăng nhập sẽ xuất hiện sau khi admin xác nhận thanh toán.";return;}
+      const heading=document.createElement("h3");heading.textContent="✓ Đã nhận acc";
+      const details=document.createElement("details"),summary=document.createElement("summary"),info=document.createElement("pre"),copy=document.createElement("button");
+      summary.textContent="Hiện tài khoản và mật khẩu";info.textContent=data.login_info;info.style.whiteSpace="pre-wrap";info.style.overflowWrap="anywhere";
+      copy.type="button";copy.className="btn btn-g btn-s";copy.textContent="Sao chép thông tin";
+      copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(data.login_info);toast("Đã sao chép");}catch{toast("Hãy sao chép thủ công");}});
+      details.append(summary,info,copy);box.append(heading,details);
+    }
+    async function refreshAccOrder(){const ok=await syncOrderStatus(o);if(ok&&location.hash==="#/thanh-toan/"+o.code)refreshDetailStatus(o);await refreshDelivery();}
+    refreshAccOrder();
+    if(o.lines?.some(l=>String(l.key||"").startsWith("acc|"))){
+      const detailNode=$("#accDeliveryBox");const timer=setInterval(()=>{if(location.hash!=="#/thanh-toan/"+o.code||!detailNode?.isConnected){clearInterval(timer);return;}if(detailNode.querySelector("details")){clearInterval(timer);return;}refreshAccOrder();},15000);
+    }
     btn.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(orderText(o)); toast("Đã sao chép đơn — dán vào Zalo"); } catch (e) { toast("Hãy tự sao chép nội dung đơn"); }
       window.open(S.contact.zalo, "_blank", "noopener");
@@ -629,34 +649,43 @@ views["gio-hang"].after = () => {
     if (!f) return `<div class="empty"><div class="big">🤔</div><h2>Không tìm thấy acc</h2><p><a href="#/acc">Xem acc Roblox tự chọn</a> · <a href="#/tui-mu">Xem acc túi mù</a></p></div>`;
     const { x, bag } = f, price = accPrice(x), category=AS.categories.find(c=>c.id===x.category_id), kind = category?.name || (bag ? "acc túi mù" : "acc");
     if (x.sold) return `<div class="empty"><div class="big">😢</div><h2>Acc này đã bán</h2><p><a href="${bag ? "#/tui-mu" : "#/acc"}">Chọn acc khác</a></p></div>`;
-    const b = S.bank || {}, hasBank = b.bankCode && b.accountNo;
-    const qr = hasBank ? `https://img.vietqr.io/image/${encodeURIComponent(b.bankCode)}-${encodeURIComponent(b.accountNo)}-compact2.png?amount=${price}&addInfo=${encodeURIComponent(x.code)}${b.accountName ? "&accountName=" + encodeURIComponent(b.accountName) : ""}` : "";
-    const msg = `Mình muốn mua ${kind} mã ${x.code} (tên acc: ${x.name}) - giá ${vnd(price)}.`;
     return `
     <div class="ph"><div class="crumb"><a href="#/">Trang chủ</a> / <a href="${bag ? "#/tui-mu" : "#/acc"}">${esc(category?.name || (bag ? "Acc túi mù Blox" : "Acc Roblox tự chọn"))}</a> / ${esc(x.code)}</div><h1>Mua ${kind}</h1></div>
     <div class="layout">
       <div class="card">
         ${x.cover_url?`<img src="${esc(x.cover_url)}" alt="${esc(x.name)}" style="width:100%;max-height:420px;object-fit:contain;border-radius:12px;margin-bottom:12px">`:''}${Array.isArray(x.gallery_urls)&&x.gallery_urls.length?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-bottom:14px">${x.gallery_urls.slice(0,30).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Ảnh phụ ${i+1}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"></a>`).join('')}</div>`:''}
-        <div class="buycode"><span class="muted small">MÃ ACC CỦA BẠN</span><b id="bcode">${esc(x.code)}</b>
+        <div class="buycode"><span class="muted small">MÃ ACC ĐANG CHỌN</span><b id="bcode">${esc(x.code)}</b>
           <button class="btn btn-g btn-s" data-copy="${esc(x.code)}">Sao chép mã</button></div>
         <dl class="kv" style="margin-top:14px"><dt>Tên acc</dt><dd>${esc(x.name)}</dd><dt>Game</dt><dd>${esc(x.game||"—")}</dd><dt>Loại</dt><dd>${esc(category?.name || (bag ? "Acc túi mù Blox" : "Acc Roblox tự chọn"))}</dd><dt>Giá</dt><dd><b class="price">${vnd(price)}</b></dd>${accDetails(x).map((d,i)=>`<dt>${i===0?'Thông tin':'Chi tiết '+(i+1)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>
         <div class="buysteps">
-          <div><b>Gửi mã acc cho admin</b>Nhắn mã <b>${esc(x.code)}</b> cho admin qua Zalo hoặc Facebook.
-            <div class="row" style="margin-top:10px"><button class="btn btn-p btn-s" data-copy="${esc(msg)}">Sao chép tin nhắn</button>
-            <a class="btn btn-g btn-s" href="${esc(S.contact.zalo)}" target="_blank" rel="noopener">💬 Zalo</a>
-            <a class="btn btn-g btn-s" href="${esc(S.contact.facebook)}" target="_blank" rel="noopener">Facebook</a></div></div>
-          <div><b>Thanh toán</b>Chuyển khoản đúng số tiền, nội dung ghi mã acc <b>${esc(x.code)}</b>.</div>
-          <div><b>Nhận mật khẩu</b>Sau khi thanh toán, admin gửi mật khẩu acc cho bạn qua Zalo. Hãy quay video lúc nhận acc và đổi mật khẩu ngay.</div>
+          <div><b>Tạo đơn</b>Đăng nhập và tạo đơn để nhận mã chuyển khoản riêng. Không chuyển tiền trước khi đơn được tạo.</div>
+          <div><b>Thanh toán</b>Admin sẽ kiểm tra giao dịch chuyển khoản.</div>
+          <div><b>Nhận acc</b>Thông tin đăng nhập sẽ xuất hiện trong chi tiết đơn và lịch sử tài khoản sau xác nhận.</div>
         </div>
       </div>
-      <div class="card"><h3 style="margin-bottom:12px">Thanh toán</h3>
-        ${hasBank ? `<img class="qr" src="${qr}" alt="Mã QR VietinBank - DANG THI ANH TUYET"><div class="pay" style="margin-top:14px">
-          <div class="r"><span>Ngân hàng</span><b>${esc(b.bankCode)}</b></div><div class="r"><span>Số tài khoản</span><b>${esc(b.accountNo)}</b></div>
-          ${b.accountName ? `<div class="r"><span>Chủ TK</span><b>${esc(b.accountName)}</b></div>` : ""}
-          <div class="r"><span>Số tiền</span><b>${vnd(price)}</b></div><div class="r"><span>Nội dung</span><b>${esc(x.code)}</b></div></div>`
-        : `<div class="note">Nhắn admin qua Zalo <b>${esc(S.contact.zaloPhone)}</b> để nhận thông tin chuyển khoản. Nội dung CK: <b>${esc(x.code)}</b>.</div>`}
+      <div class="card"><h3>Đặt mua acc</h3><p style="margin:12px 0">Giá: <b class="price">${vnd(price)}</b></p>
+        <button type="button" class="btn btn-p" id="createAccOrder">Tạo đơn mua acc</button>
+        <p style="margin-top:12px"><a href="tai-khoan.html">Xem lịch sử đơn hàng</a></p>
       </div>
     </div>`;
+  };
+  views["mua-acc"].after = (p) => {
+    const found=findAcc(p[0]),btn=$("#createAccOrder");
+    if(!found||!btn)return;
+    btn.addEventListener("click",async()=>{
+      btn.disabled=true;
+      try{
+        const {data:{user},error:authError}=await db.auth.getUser();
+        if(authError)throw authError;
+        if(!user){showLoginRequired();return;}
+        const {data,error}=await db.rpc("place_inventory_account_order",{p_account_id:found.x.id});
+        if(error)throw error;
+        const order={code:data.code,token:data.token,at:Date.now(),user:"",contact:"",total:data.total,status:data.status,lines:data.lines,paymentMethod:"bank",paymentStatus:"Chờ kiểm tra"};
+        setOrders([order,...getOrders()]);
+        location.hash="#/thanh-toan/"+order.code;
+      }catch(e){toast("Không thể tạo đơn: "+(e.message||"Vui lòng thử lại"));}
+      finally{btn.disabled=false;}
+    });
   };
 
   // Bảng giá gốc vs giá bán (dành cho chủ shop): #/bang-gia
